@@ -1,0 +1,44 @@
+mindwell-server
+│── src
+│   │── server.js
+│   │── app.js
+│   │── config
+│   │   └── db.js
+│   │
+│   │── models
+│   │   ├── User.model.js
+│   │   ├── Mood.model.js
+│   │   ├── Journal.model.js
+│   │   └── Report.model.js
+│   │
+│   │── controllers
+│   │   ├── auth.controller.js
+│   │   ├── mood.controller.js
+│   │   ├── journal.controller.js
+│   │   └── report.controller.js
+│   │
+│   │── routes
+│   │   ├── auth.routes.js
+│   │   ├── mood.routes.js
+│   │   ├── journal.routes.js
+│   │   └── report.routes.js
+│   │
+│   │── middleware
+│   │   ├── auth.middleware.js
+│   │   └── error.middleware.js
+│   │
+│   │── services
+│   │   ├── sentiment.service.js
+│   │   └── report.service.js
+│   │
+│   │── utils
+│   │   ├── generateTokens.js
+│   │   └── responseHandler.js
+│   │
+│   └── constants
+│       └── emotions.js
+│
+│── .env
+│── package.json
+│── README.md
+│── .gitignore
