@@ -1,13 +1,19 @@
-import { Routes, Route } from "react-router-dom";
+// src/App.jsx
+import { Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
-// Layout / Route guards
+import { useEffect } from "react";
+import { useAuth } from "./context/AuthContext";
+
+// ─── Route Guards ─────────────────────────────────────────────────────────────
 import ProtectedRoute from "./components/layout/ProtectedRoute";
+import PublicRoute from "./components/layout/PublicRoute";
 
-// Pages
+// ─── Public Pages ─────────────────────────────────────────────────────────────
 import Home from "./pages/Home";
+import Auth from "./pages/auth/Auth";
+import NotFound from "./pages/NotFound";
 
-import Register from "./pages/auth/Auth";
-
+// ─── Protected Pages ──────────────────────────────────────────────────────────
 import Dashboard from "./pages/Dashboard";
 import MoodTracker from "./pages/MoodTracker";
 import Journal from "./pages/Journal";
@@ -16,15 +22,32 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 
 function App() {
-  return (
-    // it is the actual route with i have to use but for now just using simple route bc dont want to in a mess with protection for now
-    <Routes>
-      {/* Public routes */}
-      <Route path="/" element={<Home />} />
-      {/* <Route path="/login" element={<Login />} /> */}
-      <Route path="/auth" element={<Register />} />
+  const { user } = useAuth();
 
-      {/* Protected routes */}
+  useEffect(() => {
+    const theme = user?.preferences?.theme || 'light';
+    const html = document.documentElement;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const isDark = theme === 'dark' || (theme === 'auto' && prefersDark);
+    html.classList.toggle('dark', isDark);
+  }, [user?.preferences?.theme]);
+  return (
+    <Routes>
+
+      {/* ── Public routes ───────────────────────────────────────────────── */}
+      <Route path="/" element={<Home />} />
+
+      {/* /auth redirects to /dashboard if already logged in */}
+      <Route
+        path="/auth"
+        element={
+          <PublicRoute>
+            <Auth />
+          </PublicRoute>
+        }
+      />
+
+      {/* ── Protected routes ────────────────────────────────────────────── */}
       <Route
         path="/dashboard"
         element={
@@ -78,9 +101,11 @@ function App() {
           </ProtectedRoute>
         }
       />
-    </Routes>
 
-    
+      {/* ── Catch-all: redirect /unknown → 404 page ─────────────────────── */}
+      <Route path="*" element={<NotFound />} />
+
+    </Routes>
   );
 }
 

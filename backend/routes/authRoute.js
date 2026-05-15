@@ -1,5 +1,6 @@
-import { updatePreferences } from "../controllers/updatePreference.js";
 import express from "express";
+import upload from "../middleware/upload.js";
+import protect from "../middleware/authMiddleware.js";
 import {
   registerUser,
   loginUser,
@@ -7,20 +8,22 @@ import {
   getMe,
   updateProfile,
   updatePassword,
+  deleteAccount,
 } from "../controllers/authController.js";
-import  protect  from "../middleware/authMiddleware.js";
+import { updatePreferences } from "../controllers/updatePreference.js";
 
 const router = express.Router();
 
+// ─── Public routes ────────────────────────────────────────────────────────────
 router.post("/register", registerUser);
 router.post("/login", loginUser);
-router.post("/logout", logoutUser);
 
+// ─── Protected routes ─────────────────────────────────────────────────────────
+router.post("/logout", protect, logoutUser);
 router.get("/me", protect, getMe);
-router.put("/me", protect, updateProfile);
-router.put("/change-password", protect, updatePassword);
-
+router.put("/profile", protect, upload.single("avatar"), updateProfile);
+router.put("/password", protect, updatePassword);
 router.put("/preferences", protect, updatePreferences);
+router.delete("/account", protect, deleteAccount);
 
 export default router;
-

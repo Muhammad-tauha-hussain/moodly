@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate,useLocation , useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 
 const Auth = () => {
   const { login, register } = useContext(AuthContext);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mode, setMode] = useState(searchParams.get('mode') || 'login');
   const [formData, setFormData] = useState({
     name: '',

@@ -1,98 +1,113 @@
-import React, { useState } from 'react';
+// src/components/mood-tracker/MoodCalendar.jsx
+import React, { useState, useMemo } from 'react';
+import { useApp } from '../../context/AppContext';
+
+const MOOD_CONFIG = {
+  happy:    { emoji: '😊', color: 'from-yellow-400 to-orange-400' },
+  calm:     { emoji: '😌', color: 'from-blue-400 to-cyan-400' },
+  sad:      { emoji: '😢', color: 'from-indigo-400 to-purple-400' },
+  anxious:  { emoji: '😰', color: 'from-red-400 to-pink-400' },
+  neutral:  { emoji: '😐', color: 'from-slate-400 to-slate-500' },
+  angry:    { emoji: '😠', color: 'from-orange-500 to-red-500' },
+  excited:  { emoji: '🤩', color: 'from-pink-400 to-rose-400' },
+  depressed:{ emoji: '😞', color: 'from-gray-400 to-gray-600' },
+};
+
+const MOOD_SCORE = {
+  happy: 8, excited: 9, calm: 7, neutral: 5,
+  sad: 3, anxious: 4, angry: 2, depressed: 2,
+};
 
 const MoodCalendar = ({ selectedDate, setSelectedDate, onDateClick }) => {
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const { moods } = useApp();
 
-  // Mock mood data for the calendar
-  const moodData = {
-    '2024-02-01': { emoji: '😊', intensity: 8, color: 'from-yellow-400 to-orange-400' },
-    '2024-02-02': { emoji: '😌', intensity: 7, color: 'from-blue-400 to-cyan-400' },
-    '2024-02-03': { emoji: '😊', intensity: 9, color: 'from-yellow-400 to-orange-400' },
-    '2024-02-04': { emoji: '😐', intensity: 5, color: 'from-slate-400 to-slate-500' },
-    '2024-02-05': { emoji: '😢', intensity: 4, color: 'from-indigo-400 to-purple-400' },
-    '2024-02-06': { emoji: '😌', intensity: 7, color: 'from-blue-400 to-cyan-400' },
-    '2024-02-07': { emoji: '😊', intensity: 8, color: 'from-yellow-400 to-orange-400' },
-  };
+  // Build date → dominant mood map from real data
+  const moodData = useMemo(() => {
+    const map = {};
+    (moods || []).forEach(m => {
+      const dateKey = new Date(m.createdAt).toISOString().split('T')[0];
+      if (!map[dateKey]) map[dateKey] = { moods: [], scores: [] };
+      map[dateKey].moods.push(m.mood);
+      map[dateKey].scores.push(MOOD_SCORE[m.mood] || 5);
+    });
 
-  const getDaysInMonth = (date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = firstDay.getDay();
+    const result = {};
+    Object.entries(map).forEach(([date, { moods: moodList, scores }]) => {
+      const counts = {};
+      moodList.forEach(m => { counts[m] = (counts[m] || 0) + 1; });
+      const dominant = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+      const avgScore = Math.round(scores.reduce((s, v) => s + v, 0) / scores.length);
+      const config = MOOD_CONFIG[dominant] || { emoji: '😐', color: 'from-slate-400 to-slate-500' };
+      result[date] = { ...config, intensity: avgScore, count: moodList.length };
+    });
+    return result;
+  }, [moods]);
 
-    return { daysInMonth, startingDayOfWeek };
-  };
+  // Summary for current month
+  const monthSummary = useMemo(() => {
+    const y = currentMonth.getFullYear();
+    const m = String(currentMonth.getMonth() + 1).padStart(2, '0');
+    const prefix = `${y}-${m}`;
+    const monthEntries = Object.entries(moodData).filter(([k]) => k.startsWith(prefix));
+    const daysLogged = monthEntries.length;
+    const avgScore = daysLogged
+      ? (monthEntries.reduce((s, [, v]) => s + v.intensity, 0) / daysLogged).toFixed(1)
+      : '—';
+    const topEmoji = daysLogged
+      ? monthEntries.sort((a, b) => b[1].count - a[1].count)[0][1].emoji
+      : '—';
+    return { daysLogged, avgScore, topEmoji };
+  }, [moodData, currentMonth]);
+
+  const getDaysInMonth = (date) => ({
+    daysInMonth: new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate(),
+    startingDayOfWeek: new Date(date.getFullYear(), date.getMonth(), 1).getDay(),
+  });
 
   const { daysInMonth, startingDayOfWeek } = getDaysInMonth(currentMonth);
 
-  const previousMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1));
-  };
-
-  const nextMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1));
-  };
-
   const formatDateKey = (day) => {
-    const year = currentMonth.getFullYear();
-    const month = String(currentMonth.getMonth() + 1).padStart(2, '0');
-    const dayStr = String(day).padStart(2, '0');
-    return `${year}-${month}-${dayStr}`;
+    const y = currentMonth.getFullYear();
+    const m = String(currentMonth.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}-${String(day).padStart(2, '0')}`;
   };
 
   const isToday = (day) => {
     const today = new Date();
-    return (
-      day === today.getDate() &&
-      currentMonth.getMonth() === today.getMonth() &&
-      currentMonth.getFullYear() === today.getFullYear()
-    );
+    return day === today.getDate()
+      && currentMonth.getMonth() === today.getMonth()
+      && currentMonth.getFullYear() === today.getFullYear();
   };
 
   const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   return (
     <div className="bg-white/70 backdrop-blur-sm rounded-3xl p-6 border border-white/50 shadow-xl hover:shadow-2xl transition-all duration-300">
-      {/* Calendar Header */}
+      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 
-            className="text-2xl font-semibold text-slate-800"
-            style={{ fontFamily: "'Quicksand', sans-serif" }}
-          >
+          <h3 className="text-2xl font-semibold text-slate-800" style={{ fontFamily: "'Quicksand', sans-serif" }}>
             {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </h3>
-          <p 
-            className="text-sm text-slate-600 mt-1"
-            style={{ fontFamily: "'Quicksand', sans-serif" }}
-          >
+          <p className="text-sm text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>
             Click any day to view or log mood
           </p>
         </div>
-
-        {/* Month Navigation */}
         <div className="flex gap-2">
-          <button
-            onClick={previousMonth}
-            className="p-3 hover:bg-violet-50 rounded-xl transition-all duration-300 hover:scale-105"
-          >
+          <button onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1))}
+            className="p-3 hover:bg-violet-50 rounded-xl transition-all hover:scale-105">
             <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </button>
-          <button
-            onClick={() => setCurrentMonth(new Date())}
-            className="px-4 py-2 bg-gradient-to-r from-violet-100 to-pink-100 text-violet-700 rounded-xl hover:shadow-md transition-all duration-300 text-sm font-medium"
-            style={{ fontFamily: "'Quicksand', sans-serif" }}
-          >
+          <button onClick={() => setCurrentMonth(new Date())}
+            className="px-4 py-2 bg-gradient-to-r from-violet-100 to-pink-100 text-violet-700 rounded-xl hover:shadow-md text-sm font-medium"
+            style={{ fontFamily: "'Quicksand', sans-serif" }}>
             Today
           </button>
-          <button
-            onClick={nextMonth}
-            className="p-3 hover:bg-violet-50 rounded-xl transition-all duration-300 hover:scale-105"
-          >
+          <button onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1))}
+            className="p-3 hover:bg-violet-50 rounded-xl transition-all hover:scale-105">
             <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
@@ -102,43 +117,30 @@ const MoodCalendar = ({ selectedDate, setSelectedDate, onDateClick }) => {
 
       {/* Legend */}
       <div className="flex flex-wrap gap-4 mb-6 p-4 bg-gradient-to-r from-violet-50/50 to-pink-50/50 rounded-2xl">
+        {Object.entries(MOOD_CONFIG).slice(0, 5).map(([mood, { emoji, color }]) => (
+          <div key={mood} className="flex items-center gap-2">
+            <div className={`w-3 h-3 rounded-full bg-gradient-to-br ${color}`} />
+            <span className="text-xs text-slate-600 capitalize" style={{ fontFamily: "'Quicksand', sans-serif" }}>{mood}</span>
+          </div>
+        ))}
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-gradient-to-br from-yellow-400 to-orange-400"></div>
-          <span className="text-xs text-slate-600" style={{ fontFamily: "'Quicksand', sans-serif" }}>Happy</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-gradient-to-br from-blue-400 to-cyan-400"></div>
-          <span className="text-xs text-slate-600" style={{ fontFamily: "'Quicksand', sans-serif" }}>Calm</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-gradient-to-br from-indigo-400 to-purple-400"></div>
-          <span className="text-xs text-slate-600" style={{ fontFamily: "'Quicksand', sans-serif" }}>Sad</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-gradient-to-br from-slate-300 to-slate-400"></div>
+          <div className="w-3 h-3 rounded-full bg-slate-200" />
           <span className="text-xs text-slate-600" style={{ fontFamily: "'Quicksand', sans-serif" }}>No entry</span>
         </div>
       </div>
 
-      {/* Calendar Grid */}
+      {/* Grid */}
       <div className="grid grid-cols-7 gap-2">
-        {/* Week day headers */}
-        {weekDays.map((day) => (
-          <div
-            key={day}
-            className="text-center py-3 text-sm font-semibold text-slate-600"
-            style={{ fontFamily: "'Quicksand', sans-serif" }}
-          >
-            {day}
+        {weekDays.map(d => (
+          <div key={d} className="text-center py-3 text-sm font-semibold text-slate-600" style={{ fontFamily: "'Quicksand', sans-serif" }}>
+            {d}
           </div>
         ))}
 
-        {/* Empty cells for days before month starts */}
-        {Array.from({ length: startingDayOfWeek }).map((_, index) => (
-          <div key={`empty-${index}`} className="aspect-square"></div>
+        {Array.from({ length: startingDayOfWeek }).map((_, i) => (
+          <div key={`empty-${i}`} className="aspect-square" />
         ))}
 
-        {/* Calendar days */}
         {Array.from({ length: daysInMonth }).map((_, index) => {
           const day = index + 1;
           const dateKey = formatDateKey(day);
@@ -152,99 +154,70 @@ const MoodCalendar = ({ selectedDate, setSelectedDate, onDateClick }) => {
                 setSelectedDate(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day));
                 onDateClick();
               }}
-              className={`aspect-square rounded-2xl transition-all duration-300 hover:scale-105 relative group ${
-                today
-                  ? 'ring-2 ring-violet-500 ring-offset-2'
-                  : ''
-              } ${
-                mood
+              className={`aspect-square rounded-2xl transition-all duration-300 hover:scale-105 relative group
+                ${today ? 'ring-2 ring-violet-500 ring-offset-2' : ''}
+                ${mood
                   ? `bg-gradient-to-br ${mood.color} shadow-md hover:shadow-xl`
                   : 'bg-slate-100/50 hover:bg-slate-100 border border-slate-200/50'
-              }`}
-              style={{
-                animation: `fadeIn 0.3s ease-out ${index * 0.01}s backwards`
-              }}
+                }`}
+              style={{ animation: `fadeIn 0.3s ease-out ${index * 0.01}s backwards` }}
             >
-              {/* Day number */}
               <div className="absolute top-2 left-2 text-xs font-medium text-slate-700" style={{ fontFamily: "'Quicksand', sans-serif" }}>
                 {day}
               </div>
 
-              {/* Mood emoji */}
               {mood && (
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-3xl group-hover:scale-125 transition-transform duration-300">
-                    {mood.emoji}
-                  </span>
+                  <span className="text-2xl group-hover:scale-125 transition-transform duration-300">{mood.emoji}</span>
                 </div>
               )}
 
               {/* Hover tooltip */}
-              <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-3 py-2 rounded-xl text-xs opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap z-10 pointer-events-none">
-                {mood ? `${mood.emoji} ${mood.intensity}/10` : 'No entry'}
+              <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-3 py-2 rounded-xl text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">
+                {mood ? `${mood.emoji} ${mood.intensity}/10 (${mood.count} ${mood.count === 1 ? 'entry' : 'entries'})` : 'No entry — click to add'}
               </div>
 
-              {/* Intensity indicator dots */}
+              {/* Intensity dots */}
               {mood && (
                 <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-0.5">
                   {Array.from({ length: 3 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className={`w-1 h-1 rounded-full ${
-                        i < Math.ceil(mood.intensity / 4) ? 'bg-white' : 'bg-white/30'
-                      }`}
-                    ></div>
+                    <div key={i} className={`w-1 h-1 rounded-full ${i < Math.ceil(mood.intensity / 4) ? 'bg-white' : 'bg-white/30'}`} />
                   ))}
                 </div>
               )}
 
-              {/* Today indicator */}
               {today && (
-                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-violet-500 rounded-full"></div>
+                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-violet-500 rounded-full" />
               )}
             </button>
           );
         })}
       </div>
 
-      {/* Summary */}
+      {/* Real Month Summary */}
       <div className="mt-6 pt-6 border-t border-slate-200/50 grid grid-cols-3 gap-4 text-center">
         <div>
           <div className="text-2xl font-bold text-slate-800" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            {Object.keys(moodData).filter(k => k.startsWith(currentMonth.getFullYear() + '-' + String(currentMonth.getMonth() + 1).padStart(2, '0'))).length}
+            {monthSummary.daysLogged}
           </div>
-          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            Days Logged
-          </div>
+          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>Days Logged</div>
         </div>
         <div>
           <div className="text-2xl font-bold text-slate-800" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            7.2
+            {monthSummary.avgScore}
           </div>
-          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            Avg Mood
-          </div>
+          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>Avg Score</div>
         </div>
         <div>
-          <div className="text-2xl" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            😊
-          </div>
-          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>
-            Most Common
-          </div>
+          <div className="text-2xl">{monthSummary.topEmoji}</div>
+          <div className="text-xs text-slate-600 mt-1" style={{ fontFamily: "'Quicksand', sans-serif" }}>Most Common</div>
         </div>
       </div>
 
       <style jsx>{`
         @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: scale(0.9);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
+          from { opacity:0; transform:scale(0.9); }
+          to { opacity:1; transform:scale(1); }
         }
       `}</style>
     </div>
